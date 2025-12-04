@@ -8,7 +8,7 @@
         "test": "yarn workspaces foreach --all --topological run test",
         "dev": "concurrently --kill-others --names \"zoekt,worker,web,mcp,schemas\" 'yarn dev:zoekt' 'yarn dev:backend' 'yarn dev:web' 'yarn watch:mcp' 'yarn watch:schemas'",
         "with-env": "cross-env dotenv -e .env.development -c --",
-        "dev:zoekt": "yarn with-env zoekt-webserver -index .sourcebot/index -rpc",
+        "dev:zoekt": "yarn with-env C:/Users/User/go/bin/zoekt-webserver.exe -index .sourcebot/index -rpc",
         "dev:backend": "yarn with-env yarn workspace @sourcebot/backend dev:watch",
         "dev:web": "yarn with-env yarn workspace @sourcebot/web dev",
         "watch:mcp": "yarn workspace @sourcebot/mcp build:watch",

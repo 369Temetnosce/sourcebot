@@ -1,13 +1,14 @@
 # Windows Development Guide
 
-This guide outlines the specific steps required to run Sourcebot in a Windows environment, addressing common issues and workarounds.
+This guide outlines the specific steps required to run Sourcebot in a Windows environment, **including full search capabilities** (Zoekt).
 
 ## Prerequisites
 
 1.  **Node.js**: Version 22.20.0 or higher.
 2.  **Yarn**: Enabled via Corepack (`corepack enable`) or installed globally.
 3.  **Docker Desktop**: Must be installed and running for PostgreSQL and Redis.
-4.  **Go**: (Optional but recommended) Required to build the `zoekt` search service. If you don't have Go, you must skip the search service.
+4.  **Go**: Required for search. Install via `winget install GoLang.Go` or download from [go.dev](https://go.dev).
+5.  **Universal Ctags**: Required for symbol indexing. Install via `winget install UniversalCtags.Ctags`.
 
 ## Quick Start (Windows)
 
@@ -24,44 +25,64 @@ This guide outlines the specific steps required to run Sourcebot in a Windows en
     docker compose -f docker-compose-dev.yml up -d
     ```
 
-### 2. Configuration
+### 2. Build Search Engine (Zoekt)
 
-1.  Create a `config.json` file in the root directory (you can copy from `configs/basic.json`).
+To enable search, you must compile the Zoekt binaries manually:
+
+1.  Open a terminal in the project root.
+2.  Run the following command (ensure Go is in your PATH):
+    ```powershell
+    cd vendor/zoekt
+    go install ./cmd/zoekt-git-index ./cmd/zoekt-webserver
+    ```
+    This will install `zoekt-git-index.exe` and `zoekt-webserver.exe` to your `%USERPROFILE%\go\bin` directory.
+
+### 3. Configuration
+
+1.  Create a `config.json` file in the root directory (copy from `configs/basic.json`).
 2.  Update `.env.development`:
-    *   Uncomment `CONFIG_PATH` and point it to your `config.json` (use absolute path or `${PWD}` if your shell supports it, but be careful with Windows paths).
-    *   Ensure `DATABASE_URL` matches the one in `docker-compose-dev.yml`.
+    *   **CRITICAL**: Set `DATA_CACHE_DIR` to an **absolute path** (e.g., `D:/Dropbox/projects/sourcebot/.sourcebot`) to avoid writing to the drive root.
+    *   Set `CONFIG_PATH` to the absolute path of your `config.json`.
+    *   Set `ZOEKT_GIT_INDEX_PATH` to the absolute path of the built binary (e.g., `C:/Users/YourUser/go/bin/zoekt-git-index.exe`).
 
-### 3. Database Initialization
+    ```env
+    DATA_CACHE_DIR="D:/Path/To/Your/Project/.sourcebot"
+    CONFIG_PATH="D:/Path/To/Your/Project/config.json"
+    ZOEKT_GIT_INDEX_PATH="C:/Users/User/go/bin/zoekt-git-index.exe"
+    ```
 
-You need to push the schema and seed the default organization:
+3.  Update `package.json` (Optional if you want `yarn dev` to work out of the box):
+    *   Modify the `dev:zoekt` script to point to the absolute path of `zoekt-webserver.exe`.
+    *   Example: `"dev:zoekt": "yarn with-env C:/Users/User/go/bin/zoekt-webserver.exe -index .sourcebot/index -rpc"`
+
+### 4. Database Initialization
+
+Push schema and seed default data:
 
 ```powershell
 yarn dev:prisma:db:push
 yarn workspace @sourcebot/db tsx prisma/seed-default-org.ts
 ```
 
-*Note: If `seed-default-org.ts` doesn't exist, ensure you have the script that upserts the default Org with ID `1` and domain `~`.*
+### 5. Running the Application
 
-### 4. Running the Application
+Run the full stack:
 
-**Option A: Full Stack (Requires Go)**
-If you have Go installed and `zoekt` built:
 ```powershell
 yarn dev
 ```
 
-**Option B: No Search (Windows Workaround)**
-If you don't have Go or `zoekt` fails to build, run the services excluding `zoekt` and `dev:zoekt`:
-
-```powershell
-yarn concurrently --kill-others --names "worker,web,mcp,schemas" "yarn dev:backend" "yarn dev:web" "yarn watch:mcp" "yarn watch:schemas"
-```
+This will start:
+*   **Worker**: Background indexing service (Port 3060).
+*   **Web**: Frontend interface (Port 3001).
+*   **Zoekt**: Search engine (Port 6070).
 
 ## Troubleshooting
 
-*   **404 Not Found on Web**: This usually means the default organization is missing from the database. Run the seed script in Step 3.
-*   **Database Connection Errors**: Ensure Docker is running and port 5432/6379 are not blocked.
-*   **$PWD Error**: If you see errors about `$PWD` in package.json scripts, replace them with `cross-env` usage or absolute paths.
+*   **"Destination path already exists" Error**: If indexing fails with this git error, delete the `.sourcebot/repos` directory manually and restart the application.
+*   **Zoekt Argument Errors**: If `zoekt-git-index` fails with weird path parsing, ensure paths in `packages/backend/src/zoekt.ts` are wrapped in quotes.
+*   **Permission Denied**: Avoid putting the project or `DATA_CACHE_DIR` inside a synced folder like Dropbox if possible, as file locking can interfere with git operations.
 
 ## Session History
-*   **Dec 2, 2025**: Fixed Windows path issues in `package.json`, created `seed-default-org.ts` to fix 404s, and established the "No Search" run command for environments without Go.
+*   **Dec 4, 2025**: Enabled full search on Windows. Installed Go/Ctags, built Zoekt binaries, fixed path quoting in `zoekt.ts`, fixed absolute path config for `DATA_CACHE_DIR`, and automated repo indexing.
+*   **Dec 2, 2025**: Initial Windows setup, fixed `package.json` scripts, created seed script.

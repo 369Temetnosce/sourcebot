@@ -14,17 +14,17 @@ export const indexGitRepository = async (repo: Repo, settings: Settings, revisio
     const largeFileGlobPatterns = env.ALWAYS_INDEX_FILE_PATTERNS?.split(',').map(pattern => pattern.trim()) ?? [];
 
     const command = [
-        'zoekt-git-index',
+        `"${process.env.ZOEKT_GIT_INDEX_PATH || 'zoekt-git-index'}"`,
         '-allow_missing_branches',
-        `-index ${INDEX_CACHE_DIR}`,
+        `-index "${INDEX_CACHE_DIR}"`,
         `-max_trigram_count ${settings.maxTrigramCount}`,
         `-file_limit ${settings.maxFileSize}`,
         `-branches "${revisions.join(',')}"`,
         `-tenant_id ${repo.orgId}`,
         `-repo_id ${repo.id}`,
         `-shard_prefix ${shardPrefix}`,
-        ...largeFileGlobPatterns.map((pattern) => `-large_file ${pattern}`),
-        repoPath
+        ...largeFileGlobPatterns.map((pattern) => `-large_file "${pattern}"`),
+        `"${repoPath}"`
     ].join(' ');
 
     return new Promise<{ stdout: string, stderr: string }>((resolve, reject) => {
